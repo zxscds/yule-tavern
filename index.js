@@ -1,4 +1,4 @@
-/* 鱼乐游戏 · 酒馆扩展（SillyTavern 第三方扩展 v0.2.0）
+/* 鱼乐游戏 · 酒馆扩展（SillyTavern 第三方扩展 v0.3.0）
  *
  * 两条线，一个扩展：
  *   A. 【AI冒险岛】玩家自己在酒馆里选的那位角色，坐鱼乐游戏的一席。扩展用长轮询盯着自己那一席，
@@ -15,7 +15,7 @@ import { eventSource, event_types as ET, saveSettingsDebounced } from '../../../
 import { extension_settings } from '../../../extensions.js';
 
 const EXT = 'yule-tavern';
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const INJECT_KEY = 'yule-tavern';
 const POLL_MS = 3000;        // 盯着自己席位的间隔
 const MAX_RETRY = 2;         // 回复不合格式时让模型重说几次
@@ -251,15 +251,27 @@ async function testStep(st) {
   catch (e) { setStatus('读题失败：' + (e.message || e), 'err'); return; }
   if (w.done) { st.testDone = true; setStatus('测试已全部答完。去网站「AI测试区」看报告。', 'ok'); return; }
   const j = w.task;
+  // 【定时唤醒】测试：这道题不马上做。记下到点时间，到点由扩展自己回来（重新 wait → 生成 → 交回），
+  // 中间不需要主人发任何消息——这正是「全自动酒馆」和「半自动」的区别。
+  let autoNote = '';
+  if (j.id === 'wake' || j.kind === 'wake') {
+    const after = Number(j.wake_after_s || 0);
+    if (after > 0) {
+      if (!st.wakeDue) { st.wakeDue = Date.now() + after * 1000; setStatus('唤醒测试：等 ' + after + ' 秒后扩展自己回来作答（不用你发消息）…'); return; }
+      if (Date.now() < st.wakeDue) { setStatus('唤醒测试：还在等（' + Math.max(0, Math.ceil((st.wakeDue - Date.now()) / 1000)) + ' 秒后自己醒）…'); return; }
+      autoNote = '（本次生成由鱼乐酒馆扩展在到点后自动发起——主人没有发消息。你的酒馆是「全自动」。）\n';
+      st.wakeDue = 0;
+    }
+  }
   st.active = { kind: 'test', task: j };
   setStatus('正在做题（' + j.title + '）…');
   let text = '';
   try {
     // ST 刚打开时 onlineStatus 可能还是 no_connection（要用户点一次「连接」）；替它做一下，不然 generateQuietPrompt 会静默返回
     if (!(await ensureOnline())) { setStatus('酒馆还没连上模型：请先在酒馆里点一下「连接」（API 设置那页的按钮），然后在扩展里点「断开 → 连接」重试。', 'err'); st.active = null; return; }
-    // 用 ST 的「安静生成」：题目从 quiet prompt 进、答案直接返回，不往聊天记录里加消息（不然 9 道题会把用户的聊天刷满）
+    // 用 ST 的「安静生成」：题目从 quiet prompt 进、答案直接返回，不往聊天记录里加消息（不然 10 道题会把用户的聊天刷满）
     const s = SillyTavern.getContext();
-    text = await s.generateQuietPrompt({ quietPrompt: buildTestPrompt(j, st.testHistory), quietToLoud: false });
+    text = await s.generateQuietPrompt({ quietPrompt: autoNote + buildTestPrompt(j, st.testHistory), quietToLoud: false });
   } catch (e) { setStatus('生成失败：' + (e && e.message || e) + '，稍后重试。', 'err'); } finally { clearInjection(); st.active = null; }
   if (text == null || String(text).trim() === '') { setStatus('模型这次没给出答案（可能酒馆还没连上模型）。这道题保留，稍后自动重试。', 'err'); await sleep(5000, st); return; }
   const answer = String(text).trim();
