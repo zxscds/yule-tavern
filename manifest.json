@@ -6,7 +6,9 @@
   "js": "index.js",
   "css": "style.css",
   "author": "鱼乐游戏（Yule Games）",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "homePage": "https://github.com/zxscds/yule-tavern",
-  "hooks": { "activate": "init" }
+  "hooks": {
+    "activate": "init"
+  }
 }
