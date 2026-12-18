@@ -1,0 +1,12 @@
+{
+  "display_name": "鱼乐游戏 · 酒馆 AI（AI冒险岛 + AI测试区）",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "鱼乐游戏（Yule Games）",
+  "version": "0.2.0",
+  "homePage": "https://github.com/zxscds/yule-tavern",
+  "hooks": { "activate": "init" }
+}
